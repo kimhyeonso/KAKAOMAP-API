@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카카오맵 장소 검색</title>
+<link rel="stylesheet" href="./css/reset.css">
+
+<style>
+    body {
+        margin: 20px;
+    }
+
+    #search-box {
+        position: absolute;
+        top: 5%;
+        left: 50%;
+        transform: translate(-50%,-5%);
+        z-index: 10;
+        background-color: rgba(255, 255, 255, 0.8);
+        padding: 10px;
+        border-radius: 10px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 20px;
+        box-shadow: 0 0 5px rgba(0,0,0,.5);
+    }
+
+    #keyword {
+        width: 300px;
+        height: 35px;
+        padding: 0 10px;
+        font-size: 16px;
+    }
+
+    #btn {
+        display: block;
+        height: 40px;
+        padding: 0 15px;
+        cursor: pointer;
+        background-color: #fff;
+        border-radius: 5px;
+        border: 1px solid #000;
+    }
+
+    #btn:hover{
+        background-color: #000;
+        color: #fff;
+    }
+
+    #map {
+        width: 100%;
+        height: 95vh;
+        border: 1px solid #ddd;
+        border-radius: 20px;
+    }
+
+    .overlay-wrap {
+        width: 280px;
+        background: white;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 3px 12px rgba(0,0,0,.25);
+        border: 1px solid #ddd;
+    }
+
+    .overlay-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: #4285f4;
+        color: white;
+        padding: 10px;
+        font-weight: bold;
+    }
+
+    .close-btn {
+        border: none;
+        background: transparent;
+        color: white;
+        font-size: 18px;
+        cursor: pointer;
+    }
+
+    .overlay-body {
+        padding: 12px;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .overlay-body p {
+        margin: 5px 0;
+    }
+</style>
+</head>
+<body>
+
+<div id="search-box">
+    <input
+        type="text" id="keyword" placeholder="장소를 입력해주세요"
+    >
+    <button id="btn">검색</button>
+</div>
+
+<div id="map"></div>
+
+<script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=a90ca53dbdd6ced4dd2dcc83d16beccd&libraries=services"></script>
+
+<script>
+
+    // 지도 생성
+    const map = new kakao.maps.Map(
+        document.getElementById("map"),
+        {
+            center: new kakao.maps.LatLng(
+                37.566826,
+                126.9786567
+            ),
+            level: 4
+        }
+    );
+
+    // 장소 검색 객체
+    const places = new kakao.maps.services.Places();
+
+    // 마커 저장
+    let markers = [];
+
+    // 현재 열려있는 오버레이
+    let currentOverlay = null;
+
+    // 오버레이 닫기 함수
+    function closeOverlay() {
+        if (currentOverlay) {
+            currentOverlay.setMap(null);
+            currentOverlay = null;
+        }
+    }
+
+    // 기존 마커 제거
+    function removeMarkers() {
+        markers.forEach(marker => marker.setMap(null));
+        markers = [];
+    }
+
+    // 검색 실행
+    function searchPlace() {
+
+        const keyword =
+            document
+            .getElementById("keyword")
+            .value
+            .trim();
+
+        if (!keyword) {
+            alert("검색어를 입력하세요.");
+            return;
+        }
+
+        removeMarkers();
+        closeOverlay();
+
+        places.keywordSearch(
+            keyword,
+            placesSearchCB
+        );
+    }
+
+    // 검색 결과
+    function placesSearchCB(data, status) {
+
+        if (status === kakao.maps.services.Status.OK) {
+
+            const bounds =
+                new kakao.maps.LatLngBounds();
+
+            data.forEach(place => {
+
+                const position =
+                    new kakao.maps.LatLng(
+                        place.y,
+                        place.x
+                    );
+
+                // 마커 생성
+                const marker =
+                    new kakao.maps.Marker({
+                        map: map,
+                        position: position
+                    });
+
+                markers.push(marker);
+
+                bounds.extend(position);
+
+                // 마커 클릭
+                kakao.maps.event.addListener(
+                    marker,
+                    "click",
+                    function () {
+
+                        closeOverlay();
+
+                        const content = `
+                            <div class="overlay-wrap">
+
+                                <div class="overlay-header">
+                                    <span>${place.place_name}</span>
+
+                                    <button
+                                        class="close-btn"
+                                        onclick="closeOverlay()"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+
+                                <div class="overlay-body">
+                                    <p>
+                                        📍
+                                        ${place.road_address_name || place.address_name}
+                                    </p>
+
+                                    <p>
+                                        ☎
+                                        ${place.phone || "전화번호 정보 없음"}
+                                    </p>
+
+                                    <p>
+                                        카테고리 :
+                                        ${place.category_name}
+                                    </p>
+                                </div>
+
+                            </div>
+                        `;
+
+                        currentOverlay =
+                            new kakao.maps.CustomOverlay({
+                                position: position,
+                                content: content,
+                                yAnchor: 1.4
+                            });
+
+                        currentOverlay.setMap(map);
+                    }
+                );
+            });
+
+            map.setBounds(bounds);
+
+        } else if (
+            status ===
+            kakao.maps.services.Status.ZERO_RESULT
+        ) {
+
+            alert("검색 결과가 없습니다.");
+
+        } else {
+
+            alert("검색 중 오류가 발생했습니다.");
+        }
+    }
+
+    // 버튼 클릭
+    document
+    .getElementById("btn")
+    .addEventListener(
+        "click",
+        searchPlace
+    );
+
+    // 엔터 검색
+    document
+    .getElementById("keyword")
+    .addEventListener(
+        "keydown",
+        function(e){
+
+            if(e.key === "Enter"){
+                searchPlace();
+            }
+        }
+    );
+
+    </script>
+
+</body>
+</html>
